@@ -1,40 +1,178 @@
-# Fraud Detection API – MLOps Phase 2
+# Fraud Detection – MLOps Phase 3: Automated CI/CD Pipeline
 
 ## Project Overview
 
-This project packages and serves a machine learning fraud detection model through a REST API using FastAPI.
+This project demonstrates an automated Continuous Integration and Continuous Deployment (CI/CD) pipeline for a machine learning fraud detection system.
 
-The API accepts transaction-related features, validates incoming data, and returns a fraud prediction with a confidence score.
+The project builds on the Phase 2 Fraud Detection API by introducing GitHub Actions to automate model training, testing, Docker image creation and staging deployment.
 
-The project also uses Docker for containerization and Locust for performance testing.
+The pipeline helps ensure that code changes are tested and validated before a new Docker image is published.
 
 ## Technologies Used
 
-- Python
+- Python 3.14
 - FastAPI
-- Pydantic
 - Scikit-learn
-- Docker
-- Docker Compose
+- Pandas and NumPy
+- Pytest and pytest-cov
+- GitHub Actions
+- Docker and Docker Buildx
+- GitHub Container Registry (GHCR)
 - Locust
-- Pytest
 
 ## Project Structure
 
 ```text
-mlops-phase2-serving/
+mlops-phase3-cicd/
+│
+├── .github/
+│   └── workflows/
+│       └── ml-pipeline.yml
+│
+├── scripts/
+│   └── deploy_staging.sh
+│
+├── src/
+│   ├── data_loader.py
+│   ├── features.py
+│   ├── predict.py
+│   └── train.py
+│
+├── tests/
+│   ├── test_api.py
+│   ├── test_data_loader.py
+│   ├── test_feature_validation.py
+│   ├── test_features.py
+│   ├── test_model_performance.py
+│   └── test_predict.py
+│
+├── models/
 ├── main.py
 ├── schemas.py
-├── locustfile.py
 ├── Dockerfile
 ├── docker-compose.yml
 ├── requirements.txt
 ├── requirements-dev.txt
-├── load_test_report.md
+├── CI_CD_DOCUMENTATION.md
 ├── README.md
-├── models/
-├── src/
-└── tests/
+└── load_test_report.md
+```
+
+## CI/CD Pipeline Architecture
+
+The project uses GitHub Actions to automate the machine learning delivery process.
+
+The pipeline consists of three main jobs:
+
+### 1. Test Job
+
+- Installs project dependencies.
+- Trains the machine learning model.
+- Runs automated unit and data validation tests.
+- Checks model performance.
+- Measures test coverage.
+- Requires a minimum test coverage of 80%.
+
+### 2. Build and Push Job
+
+- Runs after the test job succeeds.
+- Builds the Docker image.
+- Authenticates with GitHub Container Registry using GitHub Actions secrets.
+- Publishes the Docker image to GHCR.
+- Tags the image using the Git commit SHA.
+
+### 3. Deploy to Staging Job
+
+- Runs after the Docker image is successfully published.
+- Executes the staging deployment script.
+- Simulates updating the staging environment.
+
+**Note:** The current staging deployment is a mock deployment. No live cloud staging endpoint has been configured.
+
+## Workflow Triggers
+
+The GitHub Actions workflow is triggered by:
+
+| Event | Pipeline behaviour |
+|---|---|
+| Pull request to main | Runs automated tests |
+| Push to main | Runs tests, builds and pushes the Docker image, then runs the staging deployment |
+| Feature branch pull request | Tests only; no deployment |
+
+Docker image building and deployment are restricted to pushes to the main branch.
+
+## Automated Testing and Model Performance
+
+The project includes tests for:
+
+- Data loading and validation.
+- Feature engineering.
+- Prediction functionality.
+- API endpoints.
+- Model performance.
+
+The model performance checks enforce these minimum thresholds:
+
+| Metric | Minimum requirement |
+|---|---:|
+| Accuracy | 95% |
+| Fraud Recall | 50% |
+| Fraud F1-score | 60% |
+| Test Coverage | 80% |
+
+The successful test run achieved:
+
+- 64 tests passed.
+- 84.53% test coverage.
+
+## Docker Image Registry
+
+The Docker image is published to GitHub Container Registry.
+
+Registry:
+
+```text
+ghcr.io/ditshego-xobo/mlops-phase3-cicd
+```
+
+Each image is tagged using the corresponding Git commit SHA to support version tracking and rollback.
+
+## Running the Project Locally
+
+### 1. Install dependencies
+
+```powershell
+py -m pip install -r requirements-dev.txt
+```
+
+### 2. Train the model
+
+```powershell
+py -m src.train
+```
+
+### 3. Run automated tests
+
+```powershell
+py -m pytest tests/ --cov=src --cov-report=term-missing --cov-fail-under=80
+```
+
+### 4. Start the API using Docker
+
+```powershell
+docker compose up -d --build
+```
+
+### 5. Check API health
+
+```powershell
+Invoke-RestMethod http://localhost:8000/health
+```
+
+### 6. Open API documentation
+
+```text
+http://localhost:8000/docs
 ```
 
 ## API Endpoints
@@ -44,76 +182,39 @@ mlops-phase2-serving/
 | `/` | GET | API information |
 | `/health` | GET | Checks API and model health |
 | `/predict` | POST | Returns a fraud prediction |
-| `/docs` | GET | Interactive Swagger documentation |
+| `/docs` | GET | Interactive API documentation |
 
-## Running the Project with Docker
+## Failure Notifications
 
-Build and start the API:
+The workflow includes a failure notification job using a Slack webhook.
 
-```bash
-docker compose up -d --build
-```
-
-Check container status:
-
-```bash
-docker compose ps
-```
-
-Check API health:
-
-```bash
-curl http://localhost:8000/health
-```
-
-Open the interactive API documentation:
+The webhook URL is configured through the GitHub repository secret:
 
 ```text
-http://localhost:8000/docs
+SLACK_WEBHOOK_URL
 ```
 
-## Prediction Example
+No webhook credentials are stored directly in the source code.
 
-Send a POST request to `/predict` with:
+If the secret is not configured, the notification is skipped.
 
-```json
-{
-  "features": [500, 2, 1, 0.85]
-}
-```
+## Rollback Strategy
 
-The API returns a prediction, confidence score and classification label.
+Docker images are tagged using Git commit SHAs.
 
-## Testing
+If a deployment introduces a problem, a previously successful image can be identified and used to restore the staging environment.
 
-Run automated tests:
+The rollback procedure is documented in `CI_CD_DOCUMENTATION.md`.
 
-```bash
-py -m pytest tests/ -v
-```
+Rollback has been documented as a procedure but has not been automated or tested against a live staging environment.
 
-Run the Locust performance test:
+## Documentation
 
-```bash
-py -m locust -f locustfile.py --headless -u 10 -r 2 -t 30s --host http://localhost:8000
-```
+For additional technical details, see:
 
-## Load Test Results
-
-The API was tested with 10 simulated users over 30 seconds.
-
-| Metric | Result |
-|---|---:|
-| Total requests | 3,651 |
-| Failed requests | 0 |
-| Throughput | 122.98 requests/second |
-| Average response time | 75 ms |
-| 95th percentile latency | 150 ms |
-
-The API met the assignment's throughput target of at least 50 requests per second and its 95th percentile latency target of below 200 ms under this test configuration.
-
-See `load_test_report.md` for the detailed report.
+- `CI_CD_DOCUMENTATION.md` – CI/CD architecture, triggers, security, deployment and rollback.
+- `load_test_report.md` – Phase 2 API performance testing results.
 
 ## Project Goal
 
-The goal of this project is to demonstrate how a trained machine learning model can be deployed, accessed through an API, containerized, validated and tested under simulated traffic.
+The goal of this project is to demonstrate how machine learning applications can be tested, packaged, versioned and delivered through an automated CI/CD pipeline using modern MLOps tools.
