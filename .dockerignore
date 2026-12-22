@@ -1,0 +1,47 @@
+# Python cache files
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Testing cache
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Git files
+.git/
+.gitignore
+
+# IDE settings
+.vscode/
+.idea/
+
+# Jupyter notebooks
+*.ipynb
+.ipynb_checkpoints/
+
+# Locally generated models
+models/
+*.joblib
+*.pkl
+
+# Local datasets
+data/
+
+# Sensitive files
+.env
+.env.*
+*.pem
+*.key
+
+# Temporary files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
